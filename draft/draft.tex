@@ -1,0 +1,336 @@
+\documentclass{article}
+
+\usepackage[preprint]{neurips_2025}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+
+\makeatletter\renewcommand{\@notice}{}\makeatother
+
+\newcommand{\bmu}{\boldsymbol{\mu}}
+\newcommand{\bSigma}{\boldsymbol{\Sigma}}
+\newcommand{\hmu}{\hat{\boldsymbol{\mu}}}
+\newcommand{\hSigma}{\hat{\boldsymbol{\Sigma}}}
+\newcommand{\bw}{\mathbf{w}}
+\newcommand{\SR}{\mathrm{SR}}
+\newcommand{\ci}[2]{{\scriptsize[$#1$, $#2$]}}
+
+\title{How Much Data Does an Optimized Portfolio Need\\to Beat the Equal-Weight (1/N) Portfolio?}
+
+\author{
+  Aditya Bajoria \And Mrinaal Mallaiah Shivakumar \And Hari Raman
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Mean--variance portfolios are optimal only when expected returns and covariances are known; estimated from finite histories, they often lose to the naive equal-weight (1/N) portfolio. We ask \emph{how many months of data a mean--variance portfolio needs to beat 1/N, and whether statistical and machine-learning estimators reduce that number.} Using ten U.S.\ industry portfolios (1,203 months, 1926--2026), we compare 1/N with the sample mean--variance portfolio (course baseline), three machine-learning return forecasters (ridge regression, a random forest and a neural network), Ledoit--Wolf covariance shrinkage, and shrinkage of the sample means toward their common average, all tuned by time-ordered cross-validation. In a Monte Carlo study with known parameters (1,000 histories at each of 18 lengths from 60 to 3,840 months), the sample portfolio needs 519 months [503, 539] ($\approx$43 years) to beat 1/N. Ridge (559 months) and Ledoit--Wolf (503 months) barely move this number, whereas mean shrinkage cuts it to 164 months [153, 178] ($\approx$14 years), because error in the means, not the covariance, dominates. In a rolling backtest with volatility-scaled weights, the sample portfolio significantly underperforms 1/N with 60- and 120-month windows, while mean shrinkage closes most of the gap. The random forest and neural network forecast no better than the historical mean and underperform ridge; no method significantly beats 1/N on real data.
+\end{abstract}
+
+%=====================================================================
+\section{Introduction}
+%=====================================================================
+
+Mean--variance theory \citep{markowitz1952} prescribes weights proportional to $\bSigma^{-1}\bmu$, where $\bmu$ and $\bSigma$ are the assets' expected excess returns and covariance matrix; these weights maximize the Sharpe ratio (expected excess return per unit of risk). In practice $\bmu$ and $\bSigma$ are estimated from past returns, and the optimizer treats sampling noise as signal. The equal-weight (1/N) portfolio estimates nothing, and \citet{demiguel2009} found that none of fourteen optimized strategies consistently beat it out of sample.
+
+\paragraph{Research question.} \emph{How many months/years of data does a mean--variance portfolio need to beat 1/N, and can statistical and machine-learning estimators reduce that number?}
+
+\paragraph{Approach and contributions.} We answer with two experiments (design in Appendix~\ref{app:design}). A Monte Carlo simulation with known parameters gives each estimated portfolio's \emph{true} Sharpe ratio, so the crossover length can be measured exactly; a rolling backtest on real data checks the conclusions without distributional assumptions. We compare seven estimators against 1/N, each aimed at a different source of error: the sample portfolio (baseline); three return forecasters of increasing flexibility (ridge, a random forest and a neural network); Ledoit--Wolf covariance shrinkage; shrinkage of the means toward their common average; and the last two combined. Our findings: (i) the sample portfolio needs about 43 years of monthly data; (ii) shrinking the covariance barely changes this, and forecasting returns does not help: ridge needs slightly more data, and the more flexible random forest and neural network trail ridge on real data; (iii) shrinking the means reduces it by a factor of three, to about 14 years, which identifies mean estimation as the bottleneck.
+
+%=====================================================================
+\section{Related work}
+%=====================================================================
+
+\citet{markowitz1952} assumed known parameters. \citet{kanzhou2007} derived the exact expected out-of-sample performance of the plug-in portfolio under i.i.d.\ normal returns, showing that estimation error can make its expected utility far worse than the optimum when the history is short relative to the number of assets; we use their formulas to check our code. \citet{demiguel2009} estimated analytically that a sample mean--variance portfolio needs roughly 3,000 months of data for 25 assets to beat 1/N; we measure the crossover directly for ten assets and ask whether better estimators shorten it. Two remedies trade bias for variance: shrinking the covariance toward a structured target \citep{ledoitwolf2004}, and shrinking the means toward a common value, the idea behind Bayes--Stein estimation in portfolio choice \citep{jorion1986}. Ridge regression \citep{hoerl1970}, random forests \citep{breiman2001} and neural networks instead try to forecast returns; \citet{gukellyxiu2020} report that flexible models can predict individual stock returns with large panels of predictors. We compare all of these under one tuning protocol, with only ten assets and their own lagged returns.
+
+%=====================================================================
+\section{Data and experimental setup}
+%=====================================================================
+
+\paragraph{Data.} Monthly value-weighted returns of ten U.S.\ industry portfolios and the one-month Treasury bill rate $\mathrm{RF}_t$ from the Kenneth R.\ French Data Library \citep{frenchlibrary}, July 1926--September 2026: a $1{,}203\times10$ matrix of excess returns $r_{t,i}=R_{t,i}-\mathrm{RF}_t$ with no missing values. Mean monthly excess returns range from $0.54\%$ to $0.90\%$, while standard deviations range from $4.6\%$ to $8.3\%$: the signal is small relative to the noise.
+
+\paragraph{Monte Carlo simulation (primary analysis).} We set the true $\bmu,\bSigma$ to the full-sample mean and covariance. Then the best attainable monthly Sharpe ratio is $\theta=\sqrt{\bmu^\top\bSigma^{-1}\bmu}=0.180$ and 1/N attains $0.143$, so perfect knowledge would gain $0.038$. For each history length $T\in\{60,120,\dots,960\}$ (every 60 months) and $T\in\{1{,}920,3{,}840\}$, we draw 1,000 histories $\mathbf{r}_t\sim\mathcal{N}(\bmu,\bSigma)$, fit every method on each, and score it with the \emph{true} Sharpe ratio $\SR(\bw)=\bw^\top\bmu/\sqrt{\bw^\top\bSigma\bw}$. All methods see the same histories, so comparisons are paired. Each length has its own random stream (seed $[4020, T]$).
+
+\paragraph{Rolling backtest (empirical check).} For windows $W\in\{60,120,240\}$ months, at each month $t$ we fit every method on months $t-W,\dots,t-1$ and record its return in month $t$; the window then advances one month. No month is used to fit the portfolio it scores. Following the draft feedback, each month's weights are rescaled to one unit of predicted volatility, $\bw\leftarrow\bw/\sqrt{\bw^\top\hSigma\bw}$, using the method's own covariance estimate. This positive rescaling never flips signs and stops months with large unnormalized weights from dominating the realized Sharpe ratio. Without it, the 5\% of months with the largest squared returns account for 46\% of the sample portfolio's total squared return ($W=60$), and the absolute sum of the weights ranges from 0.0001 to 0.43 across months.
+
+\paragraph{Metric and uncertainty.} The score is the Sharpe gap $\SR_{\text{method}}-\SR_{1/N}$; positive means the method beats 1/N. \emph{Simulation:} 95\% percentile intervals from 5,000 bootstrap resamples of the 1,000 histories. \emph{Crossover:} the length where the mean gap first crosses zero, interpolated in $\log T$ between adjacent grid points (now 60 months apart) and recomputed on each bootstrap resample. We also report the shortest length whose whole interval lies above zero, which requires no interpolation. \emph{Backtest:} realized Sharpe ratio (mean/s.d.\ of monthly returns) with a circular block bootstrap \citep{politis1992}, 12-month blocks, 5,000 resamples, blocks shared across methods. An interval containing zero is reported as a tie.
+
+%=====================================================================
+\section{Methods}
+%=====================================================================
+
+\paragraph{Portfolio weights.} Every optimized method estimates $\hmu$ and $\hSigma$ from a history and sets $\hat{\bw}=\hSigma^{-1}\hmu$. Weights are not normalized to sum to one, because normalizing reverses every weight's sign when $\mathbf{1}^\top\hat{\bw}<0$; the residual sits in Treasury bills. The 1/N benchmark holds $0.1$ in each industry.
+
+\paragraph{Why the means matter most.} With a history of $T$ months, each estimated mean has standard error $\sigma/\sqrt{T}$. At $\sigma\approx6\%$ and $T=60$ that is $0.8\%$, larger than the means themselves ($0.54\%$--$0.90\%$). A covariance entry is estimated far more precisely relative to its size. Because $\hSigma^{-1}$ magnifies \emph{differences} between the estimated means, noise in $\hmu$ becomes large offsetting long and short positions. The exact Kan--Zhou moments (Appendix~\ref{app:kz}) show the same: the variance of the plug-in portfolio contains a term $N/T$ that is large relative to $\theta^2=0.033$ unless $T$ is several hundred months.
+
+\paragraph{Estimators.} Each method changes one input to $\hSigma^{-1}\hmu$; every tuned quantity is chosen inside the history only.
+\begin{itemize}
+\setlength\itemsep{1pt}
+\item \textbf{Sample (course baseline).} $\hmu$ = sample mean, $\hSigma$ = sample covariance. No tuning.
+\item \textbf{Ridge forecast.} $\hmu$ = next-month forecast from a multi-output ridge regression \citep{hoerl1970} of $\mathbf{r}_{t+1}$ on the standardized $\mathbf{r}_t$, with penalty $\alpha$ chosen from 13 log-spaced values in $[10^{-2},10^4]$. As $\alpha\to\infty$ it returns the sample mean.
+\item \textbf{Random forest (RF) and neural network (MLP).} Same inputs and outputs as ridge; the forecast replaces the sample mean. RF: 100 trees, a third of the inputs per split, minimum leaf size chosen from $\{3,10,30,100\}$ (larger leaves give smoother forecasts; a leaf larger than the history returns the sample mean). MLP: one hidden layer of 16 ReLU units, weight decay chosen from $\{0.1,1,10,100\}$. Inputs and outputs are standardized with training statistics. To keep computation feasible, their hyperparameters are re-chosen every 12 months in the backtest (the models themselves are refit every month), and in the simulation they are run on the first 200 histories at $T=120$ and $480$ only.
+\item \textbf{Ledoit--Wolf covariance (LW).} $\hSigma_{\text{LW}}=\delta\, m\mathbf{I}+(1-\delta)\mathbf{S}$, where $\mathbf{S}$ is the maximum-likelihood covariance and $m$ the average variance \citep{ledoitwolf2004}. The intensity $\delta\in[0,1]$ is the ratio of the estimated sampling noise in $\mathbf{S}$ to the distance between $\mathbf{S}$ and the target, computed in closed form from the history. $\hmu$ = sample mean.
+\item \textbf{Mean shrinkage.} $\hmu_\lambda=(1-\lambda)\bar{\mathbf{r}}+\lambda\,\bar{r}\,\mathbf{1}$, where $\bar{\mathbf{r}}$ is the vector of sample means and $\bar r$ their average; $\lambda\in\{0,0.05,\dots,1\}$. At $\lambda=0$ this is the sample portfolio; at $\lambda=1$ every asset has the same expected return and $\hat{\bw}\propto\bar r\,\hSigma^{-1}\mathbf{1}$, the minimum-variance portfolio (held short when $\bar r<0$). $\hSigma$ = sample covariance.
+\item \textbf{Mean shrinkage + LW.} $\hmu_\lambda$ with $\hSigma_{\text{LW}}$.
+\end{itemize}
+
+\paragraph{Tuning.} Every tuned quantity (ridge's $\alpha$, the RF leaf size, the MLP weight decay and the shrinkage $\lambda$) uses the same time-ordered 5-fold cross-validation: the history is cut into six consecutive blocks, fold $k$ fits on blocks $1..k$ and predicts block $k+1$, and the value with the lowest total squared prediction error is refit on the whole history. Standardization uses training statistics only. LW has no tuning parameter.
+
+%=====================================================================
+\section{Results}
+%=====================================================================
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\linewidth]{fig_gap_vs_length.png}
+\caption{Mean shrinkage cuts the data needed to beat 1/N from about 43 to about 14 years; covariance shrinkage and ridge do not. Simulated true Sharpe gap versus 1/N (y-axis, monthly Sharpe units) against history length (x-axis, months, log scale), one curve per method with 95\% bootstrap bands over 1,000 histories per length. Black ticks on the zero line mark each crossover, and the colored bars under them its 95\% interval. Dotted line: gap attainable with known parameters (0.038).}
+\label{fig:gap}
+\end{figure}
+
+\begin{table}[t]
+\caption{Simulation summary. Crossover: history length at which the mean Sharpe gap versus 1/N reaches zero, with 95\% bootstrap interval. ``First safe $T$'': shortest grid length whose entire interval lies above zero. Gain over sample: mean paired difference in true Sharpe ratio, with 95\% interval. Win rate: share of the 1,000 histories in which the method beats 1/N.}
+\label{tab:sim}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccccc}
+\toprule
+Method & Crossover (months) & First safe $T$ & Gain over sample, $T{=}120$ & Gain over sample, $T{=}480$ & Win rate, $T{=}240$ \\
+\midrule
+Sample (baseline) & 519 \ci{503}{539} ($\approx$43 yr) & 540 & --- & --- & 21.6\% \\
+Ridge forecast    & 559 \ci{535}{578} ($\approx$47 yr) & 600 & $-0.002$ \ci{-0.003}{-0.001} & $-0.002$ \ci{-0.002}{-0.001} & 20.7\% \\
+Ledoit--Wolf      & 503 \ci{481}{518} ($\approx$42 yr) & 540 & $+0.004$ \ci{+0.004}{+0.005} & $+0.001$ \ci{+0.001}{+0.001} & 24.4\% \\
+Mean shrinkage    & 164 \ci{153}{178} ($\approx$14 yr) & 180 & $+0.041$ \ci{+0.037}{+0.044} & $+0.017$ \ci{+0.016}{+0.019} & 90.3\% \\
+Mean shr.\ + LW   & 158 \ci{145}{172} ($\approx$13 yr) & 180 & $+0.042$ \ci{+0.039}{+0.046} & $+0.018$ \ci{+0.016}{+0.019} & 91.6\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{The sample portfolio needs about 43 years.} With 60 months of history, the sample portfolio trails 1/N by $0.076$ (Figure~\ref{fig:gap}), twice the most that perfect knowledge could gain, and loses in 98\% of histories. It crosses 1/N at 519 months [503, 539]. The interval is only 36 months wide, and every interval from 540 months onward lies above zero (Table~\ref{tab:sim}). The Kan--Zhou moment ratio puts the crossover at about 546 months, consistent with the simulation. The draft's estimate of 586 months came from interpolating across a fourfold gap (240 to 960) on a curve that bends, and overstated the crossover by about 70 months. The denser grid removes that error.
+
+\paragraph{Covariance shrinkage and return forecasting barely help.} Ledoit--Wolf improves on the sample portfolio at every length up to 1,920 months, but only by $0.008$ at $T=60$ and by at most $0.001$ from 480 months on, moving the crossover from 519 to 503 months; the intervals overlap. Its chosen intensity is small ($\delta\approx0.05$ at 60 months, $0.004$ at 960), because the ten industries are strongly correlated and the identity target is far from the truth. Ridge is slightly \emph{worse} than the sample portfolio at every length (all intervals below zero) and needs 559 months: simulated returns are independent over time, so any slope it estimates is noise. Cross-validation mostly detects this and picks the largest penalty, but not always.
+
+\paragraph{Shrinking the means cuts the requirement by a factor of three.} Mean shrinkage crosses 1/N at 164 months [153, 178] ($\approx$14 years), and its interval lies above zero from 180 months on. At $T=120$ it gains $0.041$ over the sample portfolio, more than the whole gap that perfect knowledge could close. Adding LW lowers the crossover slightly to 158 months; the two intervals overlap, so this difference is not resolved. Cross-validation chooses heavy shrinkage when data are scarce: median $\lambda=1$ at $T\le120$, falling to 0.75 at 960 and 0.40 at 3,840. The method therefore behaves like a minimum-variance portfolio when history is short and moves toward the sample portfolio as history grows. Shrinkage has a cost: at 3,840 months it trails the sample portfolio by $0.0013$ [$0.0010$, $0.0015$], the bias of pulling toward a common mean once the sample means are accurate. It works here because the true means are similar across industries ($0.54\%$--$0.90\%$), so a common mean is a good approximation; even the fully shrunk portfolio has a true Sharpe ratio of $0.156$, above 1/N's $0.143$.
+
+\paragraph{Illustration.} In the first simulated 60-month history, the sample mean of Consumer Durables is $-0.27\%$ against a true $+0.90\%$. The sample portfolio shorts five industries and attains a true Sharpe ratio of $0.073$. Cross-validation picks $\lambda=1$, and the shrunk portfolio attains $0.141$, close to 1/N's $0.143$ (Appendix~\ref{app:examples}).
+
+\begin{table}[t]
+\caption{Rolling backtest on real data: realized monthly Sharpe ratio minus that of 1/N, with 95\% 12-month block-bootstrap intervals. Top block: volatility-scaled weights (main result). Bottom block: unscaled weights, as in the draft. $^\ast$: interval excludes zero. The last three rows compare methods directly: the best method with the sample baseline, and the two flexible forecasters with ridge.}
+\label{tab:bt}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccc}
+\toprule
+ & $W=60$ (1,143 test months) & $W=120$ (1,083) & $W=240$ (963) \\
+\midrule
+1/N Sharpe ratio & 0.147 & 0.166 & 0.168 \\
+\midrule
+\multicolumn{4}{l}{\emph{Gap versus 1/N, volatility-scaled weights}} \\
+Sample (baseline)  & $-0.088$ \ci{-0.170}{-0.007}$^\ast$ & $-0.071$ \ci{-0.142}{-0.002}$^\ast$ & $-0.042$ \ci{-0.100}{+0.013} \\
+Ridge forecast     & $-0.062$ \ci{-0.141}{+0.014} & $-0.063$ \ci{-0.140}{+0.013} & $-0.010$ \ci{-0.075}{+0.053} \\
+Random forest      & $-0.087$ \ci{-0.167}{-0.006}$^\ast$ & $-0.075$ \ci{-0.146}{-0.006}$^\ast$ & $-0.048$ \ci{-0.104}{+0.007} \\
+Neural network (MLP) & $-0.092$ \ci{-0.175}{-0.010}$^\ast$ & $-0.083$ \ci{-0.157}{-0.012}$^\ast$ & $-0.032$ \ci{-0.092}{+0.027} \\
+Ledoit--Wolf       & $-0.061$ \ci{-0.138}{+0.014} & $-0.052$ \ci{-0.120}{+0.015} & $-0.040$ \ci{-0.094}{+0.012} \\
+Mean shrinkage     & $-0.025$ \ci{-0.106}{+0.047} & $-0.036$ \ci{-0.101}{+0.026} & $-0.008$ \ci{-0.059}{+0.042} \\
+Mean shr.\ + LW    & $-0.011$ \ci{-0.084}{+0.057} & $-0.022$ \ci{-0.085}{+0.036} & $-0.005$ \ci{-0.052}{+0.041} \\
+\midrule
+\multicolumn{4}{l}{\emph{Gap versus 1/N, unscaled weights (draft Table 2, recomputed)}} \\
+Sample (baseline)  & $-0.066$ \ci{-0.148}{+0.012} & $-0.060$ \ci{-0.131}{+0.011} & $-0.059$ \ci{-0.117}{-0.003}$^\ast$ \\
+Ridge forecast     & $-0.057$ \ci{-0.135}{+0.019} & $-0.056$ \ci{-0.129}{+0.016} & $-0.025$ \ci{-0.091}{+0.041} \\
+\midrule
+Mean shr.\ + LW $-$ sample (scaled) & $+0.077$ \ci{+0.022}{+0.135}$^\ast$ & $+0.049$ \ci{-0.006}{+0.104} & $+0.037$ \ci{-0.014}{+0.090} \\
+RF $-$ ridge (scaled) & $-0.024$ \ci{-0.046}{-0.004}$^\ast$ & $-0.012$ \ci{-0.043}{+0.019} & $-0.038$ \ci{-0.076}{-0.001}$^\ast$ \\
+MLP $-$ ridge (scaled) & $-0.029$ \ci{-0.052}{-0.008}$^\ast$ & $-0.021$ \ci{-0.041}{-0.0002}$^\ast$ & $-0.023$ \ci{-0.051}{+0.007} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\linewidth]{fig_backtest.png}
+\caption{On real data, no method significantly beats 1/N, and more flexible forecasters do worse. Realized Sharpe gap versus 1/N (x-axis, monthly Sharpe units) with 95\% block-bootstrap intervals, by estimation window, using volatility-scaled weights. Intervals that do not cross the dashed line are significant: the sample baseline, random forest and MLP at 60 and 120 months.}
+\label{fig:bt}
+\end{figure}
+
+\paragraph{Backtest.} Volatility scaling changes Table~\ref{tab:bt}, though the gaps keep the same sign. With unscaled weights every comparison at $W=60$ and $120$ was a tie. With scaled weights, the sample portfolio significantly underperforms 1/N at both windows ($-0.088$ and $-0.071$). A plausible reading is that scaling gives the months with small, noisy positions full weight, which the unscaled Sharpe ratio had largely ignored. On the same months, mean shrinkage with LW removes most of the shortfall ($-0.011$ at $W=60$) and significantly beats the sample portfolio ($+0.077$ [0.022, 0.135]). LW alone also significantly beats the sample portfolio at $W=60$ and $120$ (Appendix~\ref{app:extra}). \textbf{No method significantly beats 1/N on real data.} This agrees with the simulation: windows of 60 and 120 months lie below even the mean-shrinkage crossover of 164 months, and at $W=240$, the only window above it, the predicted advantage ($+0.008$) is far smaller than the backtest's interval width ($\pm0.05$). Cross-validation chose $\lambda=1$ in 54\%, 71\% and 76\% of real windows ($W=60,120,240$), so on real data mean shrinkage is close to a (signed) minimum-variance portfolio.
+
+\paragraph{More flexible forecasters do worse.} The random forest and the MLP significantly underperform 1/N at $W=60$ and $120$ (Figure~\ref{fig:bt}), and they trail ridge in every window, significantly in four of six comparisons (Table~\ref{tab:bt}). The reason is visible in their forecasts: measured by out-of-sample $R^2$ against the window's historical mean, none of the three forecasters predicts next month's returns better than that mean (RF $-1.7\%$, $-2.2\%$, $-0.8\%$; MLP $-6.0\%$, $-1.8\%$, $-0.9\%$; ridge $-5.9\%$, $-0.7\%$, $0.0\%$ for $W=60,120,240$; intervals in Appendix~\ref{app:extra}). Cross-validation tries to switch the flexible models off: the MLP is given the largest weight decay in 71--95\% of months, which pushes its forecast toward the mean. The simulation confirms the ranking where the truth is known. On the same histories, RF is worse than ridge by $0.004$ [$0.001$, $0.008$] at $T=120$ and $0.013$ [$0.010$, $0.017$] at $T=480$; the MLP is within $0.002$ of ridge (intervals include zero). With returns this noisy, extra flexibility mainly fits noise.
+
+%=====================================================================
+\section{Limitations}
+%=====================================================================
+
+\begin{itemize}
+\setlength\itemsep{1pt}
+\item \textbf{The answer depends on the simulated truth.} Returns are i.i.d.\ normal with constant $\bmu,\bSigma$ set to full-sample estimates. Real returns have fat tails, volatility clustering and drifting parameters, and the true $\bmu$ is itself uncertain. Our crossover intervals cover Monte Carlo noise and (now small) interpolation error, \emph{not} uncertainty about $\bmu$ and $\bSigma$. ``519 months'' is the answer for this truth, not a universal constant.
+\item \textbf{Mean shrinkage wins because these industries have similar means.} Its advantage would shrink for assets whose expected returns truly differ a lot. Ten industries is also a small, highly correlated universe; \citet{demiguel2009} suggest the required history grows quickly with the number of assets.
+\item \textbf{The backtest has one history and low power.} Intervals are about $\pm0.08$ wide, so even differences of $0.05$ are ties. We report 21 gaps against 1/N plus comparisons with the sample portfolio without correcting for multiple comparisons, so an isolated significant result should be read cautiously.
+\item \textbf{Practical frictions are ignored.} No transaction costs, leverage or short-sale limits; the volatility-scaled portfolios can be leveraged.
+\item \textbf{Scope of the estimators.} All three forecasters use only last month's ten returns as inputs; richer predictors (valuation ratios, macro variables) might change the ML results. The MLP's chosen weight decay and the RF's chosen leaf size often sit at the edge of their grids, so wider grids could move them further toward the sample mean. RF and MLP are retuned yearly rather than monthly, and are simulated at only two lengths with 200 histories. A transformer was not attempted: with 59--239 training months per window it would have far more parameters than data. Fat-tailed simulations are not included. Cross-validation minimizes squared forecast error rather than the Sharpe ratio, and $\lambda$ is searched on a 0.05 grid. The Sharpe ratio is the only metric.
+\end{itemize}
+
+%=====================================================================
+\section{Conclusion}
+%=====================================================================
+
+A ten-asset sample mean--variance portfolio needs about 519 months ($\approx$43 years) of monthly data to beat 1/N, more than most investors ever have. Estimators can reduce that number, but only if they attack the right error. Shrinking the covariance (503 months) leaves it essentially unchanged, and forecasting returns does not help: ridge needs 559 months, the random forest does worse than ridge in simulation, and on real data both the random forest and the neural network trail ridge and forecast no better than the historical mean. Shrinking the means toward their common average, tuned by time-ordered cross-validation, cuts it to about 164 months ($\approx$14 years). On real data with 5- to 20-year windows, mean shrinkage closes most of the sample portfolio's shortfall, but no method significantly beats 1/N.
+
+\section*{Acknowledgements}
+
+\paragraph{Contributions.} Aditya Bajoria: Ledoit--Wolf and mean-shrinkage estimators, crossover intervals, code review, Introduction and Data. Mrinaal Mallaiah Shivakumar: ridge forecast and features, Methods and Related Work. Hari Raman: simulation grid, backtests, figures, Results. All members reviewed every section.
+
+\paragraph{Code.} All code and results, with fixed seeds, are at \url{https://colab.research.google.com/drive/1TnSLg4PdqeXy97iF4UfMYhttI1gA3SU8?usp=sharing}.
+
+\paragraph{AI use statement.} We used Claude (Anthropic) to help draft and debug the simulation, backtest and plotting code, to suggest the volatility-scaling and estimator implementations requested in the draft feedback, and to edit the prose for clarity. We checked the Ledoit--Wolf implementation against an independent version of the formula and the simulation against the Kan--Zhou closed-form moments, reran every experiment ourselves with the stated seeds, and opened and read every reference. The analysis and conclusions are our own.
+
+%=====================================================================
+\begin{thebibliography}{9}
+
+\bibitem[DeMiguel et~al.(2009)]{demiguel2009}
+V.~DeMiguel, L.~Garlappi, and R.~Uppal.
+\newblock Optimal versus naive diversification: How inefficient is the 1/{N} portfolio strategy?
+\newblock \emph{Review of Financial Studies}, 22(5):1915--1953, 2009.
+
+\bibitem[French(2026)]{frenchlibrary}
+K.~R. French.
+\newblock Data library.
+\newblock \url{https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html}, accessed November 2026.
+
+\bibitem[Breiman(2001)]{breiman2001}
+L.~Breiman.
+\newblock Random forests.
+\newblock \emph{Machine Learning}, 45(1):5--32, 2001.
+
+\bibitem[Gu et~al.(2020)]{gukellyxiu2020}
+S.~Gu, B.~Kelly, and D.~Xiu.
+\newblock Empirical asset pricing via machine learning.
+\newblock \emph{Review of Financial Studies}, 33(5):2223--2273, 2020.
+
+\bibitem[Hoerl and Kennard(1970)]{hoerl1970}
+A.~E. Hoerl and R.~W. Kennard.
+\newblock Ridge regression: Biased estimation for nonorthogonal problems.
+\newblock \emph{Technometrics}, 12(1):55--67, 1970.
+
+\bibitem[Jorion(1986)]{jorion1986}
+P.~Jorion.
+\newblock Bayes--Stein estimation for portfolio analysis.
+\newblock \emph{Journal of Financial and Quantitative Analysis}, 21(3):279--292, 1986.
+
+\bibitem[Kan and Zhou(2007)]{kanzhou2007}
+R.~Kan and G.~Zhou.
+\newblock Optimal portfolio choice with parameter uncertainty.
+\newblock \emph{Journal of Financial and Quantitative Analysis}, 42(3):621--656, 2007.
+
+\bibitem[Ledoit and Wolf(2004)]{ledoitwolf2004}
+O.~Ledoit and M.~Wolf.
+\newblock A well-conditioned estimator for large-dimensional covariance matrices.
+\newblock \emph{Journal of Multivariate Analysis}, 88(2):365--411, 2004.
+
+\bibitem[Markowitz(1952)]{markowitz1952}
+H.~Markowitz.
+\newblock Portfolio selection.
+\newblock \emph{Journal of Finance}, 7(1):77--91, 1952.
+
+\bibitem[Politis and Romano(1992)]{politis1992}
+D.~N. Politis and J.~P. Romano.
+\newblock A circular block-resampling procedure for stationary data.
+\newblock In R.~LePage and L.~Billard, editors, \emph{Exploring the Limits of Bootstrap}, pages 263--270. Wiley, 1992.
+
+\end{thebibliography}
+
+%=====================================================================
+\newpage
+\appendix
+\section{Study design}
+\label{app:design}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+  font=\footnotesize, node distance=0.12cm,
+  box/.style={draw, rounded corners=2pt, align=center, inner sep=2.5pt, text width=6.3cm, minimum height=0.68cm},
+  arr/.style={-{Stealth[length=1.6mm]}, thick},
+  lab/.style={font=\footnotesize\bfseries, align=center, text width=6.6cm}
+]
+\node[box, text width=13.4cm, fill=gray!10] (data) {\textbf{Real data:} 1{,}203 months $\times$ 10 industries, excess returns $r_{t,i}=R_{t,i}-\mathrm{RF}_t$};
+\node[lab, below=0.35cm of data.south west, anchor=north west] (simlab) {Monte Carlo simulation (primary analysis)};
+\node[lab, below=0.35cm of data.south east, anchor=north east] (btlab) {Rolling-window backtest (empirical check)};
+\node[box, fill=blue!6, below=of simlab] (s1) {Set $\bmu,\bSigma$ to the full-sample mean and covariance;\\ draw a history of $T$ months from $\mathcal{N}(\bmu,\bSigma)$};
+\node[box, fill=blue!6, below=of s1] (s3) {Fit every method: $\hat{\bw}=\hSigma^{-1}\hmu$};
+\node[box, fill=blue!6, below=of s3] (s4) {Score with the true parameters:\\ $\SR=\hat{\bw}^\top\bmu/\sqrt{\hat{\bw}^\top\bSigma\hat{\bw}}$; gap $=\SR-\SR_{1/N}$};
+\node[box, fill=blue!6, below=of s4] (s5) {1{,}000 histories for each of 18 lengths, 60--3{,}840 months};
+\node[box, fill=orange!8, below=of btlab] (b1) {Estimation window: the $W$ most recent months ($W=60,120,240$)};
+\node[box, fill=orange!8, below=of b1] (b2) {Fit every method (same code); scale to unit predicted volatility};
+\node[box, fill=orange!8, below=of b2] (b3) {Hold for the next month: return $\hat{\bw}^\top\mathbf{r}_{t}$;\\ advance the window one month};
+\node[box, fill=orange!8, below=of b3] (b5) {Realized $\SR=$ mean$/$s.d.\ of out-of-sample returns};
+\foreach \a/\b in {s1/s3,s3/s4,s4/s5,b1/b2,b2/b3,b3/b5} \draw[arr] (\a) -- (\b);
+\node[box, text width=13.4cm, fill=gray!10, below=0.35cm of s5.south west, anchor=north west] (out) {\textbf{Output:} Sharpe gap vs.\ 1/N with 95\% bootstrap intervals; crossover history length per method};
+\draw[arr] (s5) -- (s5 |- out.north);
+\draw[arr] (b5) -- (b5 |- out.north);
+\draw[arr] (simlab.north |- data.south) -- (simlab.north);
+\draw[arr] (btlab.north |- data.south) -- (btlab.north);
+\end{tikzpicture}
+\caption{Study design. Both experiments share the estimation code; they differ in where the history comes from and how the portfolio is scored.}
+\label{fig:flow}
+\end{figure}
+
+\section{Worked examples}
+\label{app:examples}
+
+\paragraph{Simulation (first history, $T=60$).} The sample means are very noisy: Consumer Durables is estimated at $-0.27\%$ against a true $+0.90\%$, and the ten sample means average only $0.09\%$. The sample weights range from $-0.078$ to $+0.082$ with five short positions; true Sharpe ratio $0.073$ (gap $-0.070$). Ridge chooses $\alpha=10^4$ and attains $0.075$; LW ($\delta=0.049$) attains $0.071$. Cross-validation sets $\lambda=1$, so mean shrinkage holds the minimum-variance portfolio: $0.141$ (gap $-0.002$), and $0.149$ with LW (gap $+0.006$).
+
+\paragraph{Backtest (first test month, $W=60$).} The first window is July 1926--June 1931; in July 1931 industry excess returns ranged from $-10.5\%$ to $+2.6\%$ and 1/N earned $-4.99\%$. The unscaled sample weights sum to only $0.025$ and earned $+0.73\%$; scaled to unit predicted volatility the same position earns $1.51$ volatility units. Without scaling, months like this one, where the weights happen to be small, count for little in the realized Sharpe ratio, while months with large weights dominate it.
+
+\section{Implementation check: Kan--Zhou moments}
+\label{app:kz}
+
+Under i.i.d.\ normal returns, with $\theta^2=\bmu^\top\bSigma^{-1}\bmu$ and the maximum-likelihood covariance, \citet{kanzhou2007} give
+\[
+\mathbb{E}\big[\hat{\bw}^\top\bmu\big]=\tfrac{T}{T-N-2}\,\theta^2, \qquad
+\mathbb{E}\big[\hat{\bw}^\top\bSigma\hat{\bw}\big]=\tfrac{T^2(T-2)}{(T-N-1)(T-N-2)(T-N-4)}\big(\theta^2+\tfrac{N}{T}\big).
+\]
+Across all 18 lengths, the simulated averages of the sample portfolio agree with both formulas and with the implied utility within two Monte Carlo standard errors (54 comparisons, all $|z|\le2.0$). Selected lengths:
+
+\begin{table}[h]
+\centering
+\footnotesize
+\begin{tabular}{rcccccc}
+\toprule
+ & \multicolumn{3}{c}{Mean $\mathbb{E}[\hat{\bw}^\top\bmu]$} & \multicolumn{3}{c}{Variance $\mathbb{E}[\hat{\bw}^\top\bSigma\hat{\bw}]$} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+$T$ & Formula & Simulated & $z$ & Formula & Simulated & $z$ \\
+\midrule
+60    & 0.0407 & 0.0415 & $+0.74$ & 0.3845 & 0.3904 & $+0.74$ \\
+240   & 0.0343 & 0.0348 & $+1.42$ & 0.0862 & 0.0873 & $+0.93$ \\
+540   & 0.0333 & 0.0335 & $+0.70$ & 0.0545 & 0.0551 & $+0.89$ \\
+960   & 0.0330 & 0.0331 & $+0.82$ & 0.0446 & 0.0446 & $+0.05$ \\
+3,840 & 0.0326 & 0.0326 & $-0.55$ & 0.0355 & 0.0353 & $-0.87$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Additional backtest results}
+\label{app:extra}
+
+
+\paragraph{Gains over the sample portfolio (scaled weights).} LW: $+0.027$ [0.010, 0.046], $+0.019$ [0.009, 0.031], $+0.002$ [$-0.005$, 0.009] for $W=60,120,240$. Mean shrinkage: $+0.062$ [0.005, 0.123], $+0.035$ [$-0.019$, 0.089], $+0.034$ [$-0.019$, 0.089]. Ridge: $+0.025$ [0.005, 0.048], $+0.009$ [$-0.014$, 0.032], $+0.032$ [$-0.002$, 0.067]. On real data ridge \emph{helps} at $W=60$, unlike in the simulation, which suggests some short-horizon predictability. Volatility-scaling 1/N itself with the window's covariance changes its Sharpe ratio by $+0.010$ [$-0.019$, 0.040], $+0.000$ [$-0.020$, 0.023] and $-0.013$ [$-0.024$, 0.001]: all ties.
+
+\paragraph{Forecast accuracy.} Out-of-sample $R^2$ relative to the window mean, with 95\% block-bootstrap intervals, for $W=60,120,240$. Ridge: $-5.9\%$ [$-13.1$, $0.0$], $-0.7\%$ [$-1.8$, $0.3$], $0.0\%$ [$-0.7$, $0.8$]. RF: $-1.7\%$ [$-3.9$, $0.1$], $-2.2\%$ [$-4.5$, $-0.3$], $-0.8\%$ [$-1.4$, $-0.2$]. MLP: $-6.0\%$ [$-10.5$, $-2.8$], $-1.8\%$ [$-4.0$, $-0.2$], $-0.9\%$ [$-2.1$, $0.0$]. Better squared-error forecasts do not translate one-for-one into Sharpe ratio: RF has the least negative $R^2$ at $W=60$ but the worse portfolio, because the portfolio uses only the \emph{differences} between the ten forecasts.
+
+\paragraph{Simulation check of RF and MLP} (200 histories; gap versus 1/N): RF $-0.053$ [$-0.059$, $-0.047$] at $T=120$ and $-0.016$ [$-0.021$, $-0.011$] at $T=480$; MLP $-0.048$ [$-0.053$, $-0.043$] and $-0.004$ [$-0.007$, $-0.001$]; on the same histories, sample $-0.049$ and $-0.001$, ridge $-0.049$ and $-0.003$.
+
+\paragraph{Chosen tuning values.} Simulation, median over histories: $\lambda=1.0$ ($T=60$), $0.95$ (240), $0.75$ (960), $0.40$ (3,840); LW $\delta=0.053$, $0.014$, $0.0035$, $0.0009$; ridge $\alpha=10^4$ (the grid maximum) at every length. Real data ($W=60,120,240$): median $\lambda=1.0$ throughout; $\delta=0.081$, $0.054$, $0.032$; $\alpha=316$, $32$, $10$. RF minimum leaf size: mostly 30 at $W=60$ (64\% of months) and 100 at $W=120,240$ (45\%, 64\%). MLP weight decay: 100, the largest value, in 71\%, 90\% and 95\% of months.
+
+\end{document}
