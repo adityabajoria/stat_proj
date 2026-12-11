@@ -1,7 +1,0 @@
-setting,median_alpha,log10_alpha_q25,log10_alpha_q75,share_at_largest_alpha
-simulation T=60,10000.0,1.5,4.0,0.605
-simulation T=240,10000.0,1.5,4.0,0.574
-simulation T=960,10000.0,1.5,4.0,0.578
-simulation T=3840,10000.0,1.5,4.0,0.561
-real window=60,316.22776601683796,1.0,4.0,0.48031496062992124
-real window=120,31.622776601683793,1.0,4.0,0.42382271468144045

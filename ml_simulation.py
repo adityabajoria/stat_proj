@@ -1,20 +1,20 @@
-"""Full simulation grid for the random forest and MLP forecasters (same design as analysis.py).
+"""Full simulation grid for the random forest and MLP forecasters (same design as simulation_backtest.py).
 
-Same 18 lengths and the same 1,000 histories per length as analysis.py (identical random streams),
+Same 18 lengths and the same 1,000 histories per length as simulation_backtest.py (identical random streams),
 so every comparison with sample / ridge / shrinkage is paired. Each history: tune by time-ordered
 5-fold CV inside the history, forecast, weights = Sigma_hat^-1 forecast, score with true parameters.
 
-Work is split into chunks of 50 histories saved to results/final/ml_sim_chunks/, so an interrupted
+Work is split into chunks of 50 histories saved to results/ml_sim_chunks/, so an interrupted
 run resumes where it stopped. Takes ~1.5 h on 10 cores.
-Run after analysis.py:  .venv/bin/python ml_simulation.py
+Run after simulation_backtest.py:  python ml_simulation.py
 """
 import numpy as np
 import pandas as pd
 from joblib import Parallel, delayed
 
-import analysis
-import baseline as base
-import ml_models
+import simulation_backtest as analysis
+import portfolio as base
+import ml_backtest as ml_models
 
 OUT = analysis.OUT
 CHUNKS = OUT / "ml_sim_chunks"

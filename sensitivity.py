@@ -1,4 +1,4 @@
-"""Sensitivity of the simulated crossovers (final-paper feedback, Dec 2026).
+"""Sensitivity of the simulated crossovers (Table 2 of the paper).
 
 The headline crossovers (519 and 164 months) are estimates under one simulated truth and one
 random stream. This script measures how much they move when
@@ -8,9 +8,9 @@ random stream. This script measures how much they move when
      (12-month blocks), 200 histories per length each, giving a spread that reflects
      uncertainty about mu and Sigma.
 It also gives paired bootstrap intervals for crossover differences (LW - sample,
-shrink+LW - shrink) from the main run in results/final/simulation_draws.csv.
+shrink+LW - shrink) from the main run in results/simulation_draws.csv.
 
-Run: .venv/bin/python sensitivity.py   (writes results/final/sensitivity_*.csv)
+Run: python sensitivity.py   (writes results/sensitivity_*.csv)
 """
 import sys
 
@@ -18,8 +18,8 @@ import numpy as np
 import pandas as pd
 from joblib import Parallel, delayed
 
-import analysis as an
-import baseline as base
+import simulation_backtest as an
+import portfolio as base
 
 KEY = ("sample", "shrink")
 
