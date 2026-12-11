@@ -218,3 +218,14 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local-only files
+*.jpeg
+paper_before_mlfull.pdf
+draft/draft_pre_*.tex
+draft/draft_long_*.tex
+draft/*.fdb_latexmk
+draft/*.fls
+draft/*.aux
+draft/*.out
+presentation/build/node_modules/
