@@ -1,9 +1,5 @@
 # How Much Data Does an Optimized Portfolio Need to Beat 1/N?
 
-**Aditya Bajoria, Mrinaal Mallaiah Shivakumar, Hari Raman** · ESE 4020, University of Pennsylvania
-
-📄 [Paper (PDF)](paper/paper.pdf) · 🎥 [5-minute video](https://drive.google.com/file/d/1KYxD-33fUI4gqlN2MlagGmv18mRRRn9r/view?usp=sharing)
-
 A mean–variance portfolio is optimal when expected returns and covariances are known, but with estimated inputs it often loses to simply splitting money equally across assets (1/N). We ask:
 
 > **For each way of estimating the inputs, how many months of history does a mean–variance portfolio need before its Sharpe ratio exceeds that of 1/N?**
@@ -61,3 +57,9 @@ Run the scripts in this order; each later script reads the outputs of `simulatio
 ## Data
 
 Monthly value-weighted returns of 10 U.S. industry portfolios and the one-month Treasury bill rate from the [Kenneth R. French Data Library](https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html).
+
+## Authors
+
+Aditya Bajoria, Mrinaal Mallaiah Shivakumar, Hari Raman · ESE 4020, University of Pennsylvania
+
+[Paper (PDF)](paper/paper.pdf) · [5-minute video](https://drive.google.com/file/d/1KYxD-33fUI4gqlN2MlagGmv18mRRRn9r/view?usp=sharing)
