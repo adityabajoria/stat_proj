@@ -266,10 +266,10 @@ The term $N/T$ in the variance comes from estimating $\bmu$. It exceeds the sign
 
 \begin{itemize}
 \setlength\itemsep{1pt}
-\item \textbf{Simulated returns.} The simulation draws i.i.d.\ normal returns with constant parameters, and the level of each crossover depends on the true parameters (Table~\ref{tab:sens}). We ran no fat-tailed simulation; the backtest covers that case only empirically.
-\item \textbf{Universe.} Ten correlated industries with similar means favor mean shrinkage; assets whose expected returns truly differ, or larger universes, would likely need more history \citep{demiguel2009}.
-\item \textbf{Backtest power.} With one 80-year history, Sharpe differences of about 0.05 are ties, and we do not correct for multiple comparisons. The backtest charges no transaction costs and imposes no short-sale or leverage limits, and the volatility scaling was chosen after unscaled results were seen, so we also report the unscaled sample portfolio.
-\item \textbf{Scope.} The forecasters use only last month's returns, RF and MLP are retuned yearly in the backtest, and tuning minimizes squared forecast error rather than the Sharpe ratio.
+\item \textbf{Normal returns.} The simulation draws i.i.d.\ normal returns with constant parameters, and the level of each crossover depends on the true parameters (Table~\ref{tab:sens}). We ran no fat-tailed simulation; the backtest covers that case only empirically.
+\item \textbf{Ten industries only.} Ten correlated industries with similar means favor mean shrinkage; assets whose expected returns truly differ, or larger universes, would likely need more history \citep{demiguel2009}.
+\item \textbf{Imprecise backtest.} With one 80-year history, Sharpe differences of about 0.05 are ties, and we do not correct for multiple comparisons. The backtest charges no transaction costs and imposes no short-sale or leverage limits, and the volatility scaling was chosen after unscaled results were seen, so we also report the unscaled sample portfolio.
+\item \textbf{Simple forecasters.} The forecasters use only last month's returns, RF and MLP are retuned yearly in the backtest, and tuning minimizes squared forecast error rather than the Sharpe ratio.
 \end{itemize}
 
 %=====================================================================
